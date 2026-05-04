@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VideoStudio Pro | AMA Global Inc</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FFmpeg.wasm Library -->
+    <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+    <style>
+        .gradient-bg { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); }
+        .glass { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+    </style>
+</head>
+<body class="gradient-bg text-slate-200 min-h-screen flex flex-col font-sans">
+
+    <header class="p-6 border-b border-slate-700 flex justify-between items-center">
+        <h1 class="text-2xl font-bold tracking-tight text-blue-400">VideoStudio <span class="text-white">Pro</span></h1>
+        <div id="status" class="text-xs uppercase tracking-widest text-slate-400 flex items-center">
+            <span id="dot" class="w-2 h-2 bg-yellow-500 rounded-full mr-2"></span>
+            Initializing Offline Mode...
+        </div>
+    </header>
+
+    <main class="flex-grow container mx-auto px-4 py-10 max-w-4xl">
+        <div class="glass rounded-2xl p-8 shadow-2xl">
+            <div class="flex space-x-4 mb-8 border-b border-slate-700">
+                <button onclick="switchTab('convert')" class="tab-btn pb-3 px-2 border-b-2 border-blue-500 text-blue-400" id="tab-convert">Convert & Resize</button>
+                <button onclick="switchTab('trim')" class="tab-btn pb-3 px-2 border-b-2 border-transparent hover:text-white" id="tab-trim">Trim Video</button>
+                <button onclick="switchTab('merge')" class="tab-btn pb-3 px-2 border-b-2 border-transparent hover:text-white" id="tab-merge">Merge Clips</button>
+            </div>
+
+            <section id="tool-ui">
+                <div class="mb-6">
+                    <label class="block mb-2 text-sm font-medium">Select Video File</label>
+                    <input type="file" id="videoInput" accept="video/*" class="block w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer" />
+                </div>
+
+                <div id="controls-area" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <div id="convert-options">
+                        <label class="block mb-2 text-sm font-medium text-slate-400">Output Quality</label>
+                        <select id="quality" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2.5">
+                            <option value="480">480p (Standard)</option>
+                            <option value="360">360p (Low)</option>
+                            <option value="240">240p (Mobile)</option>
+                        </select>
+                    </div>
+
+                    <div id="trim-options" class="hidden space-y-4">
+                        <input type="text" id="startTime" placeholder="Start 00:00:00" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2">
+                        <input type="text" id="endTime" placeholder="End 00:00:10" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2">
+                    </div>
+                </div>
+
+                <button id="processBtn" disabled class="w-full py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-700 rounded-xl font-bold transition-all shadow-lg">
+                    Start Processing
+                </button>
+
+                <div id="progressContainer" class="hidden mt-8">
+                    <div class="w-full bg-slate-700 rounded-full h-2.5">
+                        <div id="progressBar" class="bg-blue-500 h-2.5 rounded-full" style="width: 0%"></div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div id="resultArea" class="hidden mt-10 glass rounded-2xl p-6 text-center">
+            <video id="outputVideo" controls class="mx-auto rounded-lg mb-6 max-w-full shadow-lg"></video>
+            <a id="downloadBtn" class="inline-block px-8 py-3 bg-green-600 hover:bg-green-700 rounded-lg font-bold">Download Result</a>
+        </div>
+    </main>
+
+    <footer class="p-6 text-center text-slate-500 text-sm border-t border-slate-800">
+        &copy; 2026 AMA Global Inc, All Rights Reserved!
+    </footer>
+
+    <script>
+        // --- OFFLINE SERVICE WORKER REGISTRATION ---
+        if ('serviceWorker' in navigator) {
+            const swCode = `
+                const CACHE_NAME = 'video-studio-v1';
+                const ASSETS = [
+                    './',
+                    'https://cdn.tailwindcss.com',
+                    'https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js'
+                ];
+                self.addEventListener('install', e => {
+                    e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));
+                });
+                self.addEventListener('fetch', e => {
+                    e.respondWith(caches.match(e.request).then(res => res || fetch(e.request)));
+                });
+            `;
+            const blob = new Blob([swCode], { type: 'application/javascript' });
+            navigator.serviceWorker.register(URL.createObjectURL(blob));
+        }
+
+        // --- FFmpeg LOGIC ---
+        const { createFFmpeg, fetchFile } = FFmpeg;
+        const ffmpeg = createFFmpeg({ log: false });
+        let currentMode = 'convert';
+
+        async function init() {
+            try {
+                await ffmpeg.load();
+                document.getElementById('status').innerHTML = '<span class="w-2 h-2 bg-green-500 rounded-full mr-2"></span>Ready for Offline Use';
+                document.getElementById('processBtn').disabled = false;
+            } catch (e) {
+                document.getElementById('status').innerText = "Error: Use Chrome/Edge";
+            }
+        }
+        init();
+
+        function switchTab(mode) {
+            currentMode = mode;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.replace('border-blue-500', 'border-transparent'));
+            document.getElementById(`tab-${mode}`).classList.replace('border-transparent', 'border-blue-500');
+            document.getElementById('convert-options').classList.toggle('hidden', mode !== 'convert');
+            document.getElementById('trim-options').classList.toggle('hidden', mode !== 'trim');
+        }
+
+        document.getElementById('processBtn').addEventListener('click', async () => {
+            const input = document.getElementById('videoInput');
+            if (!input.files[0]) return alert("Select a video!");
+
+            document.getElementById('progressContainer').classList.remove('hidden');
+            ffmpeg.setProgress(({ ratio }) => {
+                document.getElementById('progressBar').style.width = (ratio * 100) + '%';
+            });
+
+            const file = input.files[0];
+            ffmpeg.FS('writeFile', 'input.mp4', await fetchFile(file));
+
+            if (currentMode === 'convert') {
+                const q = document.getElementById('quality').value;
+                await ffmpeg.run('-i', 'input.mp4', '-vf', `scale=-2:${q}`, 'out.mp4');
+            } else if (currentMode === 'trim') {
+                const s = document.getElementById('startTime').value || '00:00:00';
+                const t = document.getElementById('endTime').value || '00:00:10';
+                await ffmpeg.run('-i', 'input.mp4', '-ss', s, '-to', t, '-c', 'copy', 'out.mp4');
+            }
+
+            const data = ffmpeg.FS('readFile', 'out.mp4');
+            const url = URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }));
+            document.getElementById('outputVideo').src = url;
+            document.getElementById('downloadBtn').href = url;
+            document.getElementById('downloadBtn').download = 'AMA_Global_Video.mp4';
+            document.getElementById('resultArea').classList.remove('hidden');
+            document.getElementById('progressContainer').classList.add('hidden');
+        });
+    </script>
+</body>
+</html>
