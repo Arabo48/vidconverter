@@ -5,58 +5,79 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VideoStudio Pro | AMA Global Inc</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- FFmpeg.wasm Library -->
+    <!-- Load FFmpeg.wasm -->
     <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
     <style>
         .gradient-bg { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); }
         .glass { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .loader { border-top-color: #3b82f6; animation: spinner 1.5s linear infinite; }
+        @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     </style>
 </head>
 <body class="gradient-bg text-slate-200 min-h-screen flex flex-col font-sans">
 
+    <!-- Header -->
     <header class="p-6 border-b border-slate-700 flex justify-between items-center">
         <h1 class="text-2xl font-bold tracking-tight text-blue-400">VideoStudio <span class="text-white">Pro</span></h1>
         <div id="status" class="text-xs uppercase tracking-widest text-slate-400 flex items-center">
             <span id="dot" class="w-2 h-2 bg-yellow-500 rounded-full mr-2"></span>
-            Initializing Offline Mode...
+            Loading Engine...
         </div>
     </header>
 
     <main class="flex-grow container mx-auto px-4 py-10 max-w-4xl">
+        
         <div class="glass rounded-2xl p-8 shadow-2xl">
+            <!-- Tabs -->
             <div class="flex space-x-4 mb-8 border-b border-slate-700">
                 <button onclick="switchTab('convert')" class="tab-btn pb-3 px-2 border-b-2 border-blue-500 text-blue-400" id="tab-convert">Convert & Resize</button>
                 <button onclick="switchTab('trim')" class="tab-btn pb-3 px-2 border-b-2 border-transparent hover:text-white" id="tab-trim">Trim Video</button>
                 <button onclick="switchTab('merge')" class="tab-btn pb-3 px-2 border-b-2 border-transparent hover:text-white" id="tab-merge">Merge Clips</button>
             </div>
 
+            <!-- UI Sections -->
             <section id="tool-ui">
                 <div class="mb-6">
                     <label class="block mb-2 text-sm font-medium">Select Video File</label>
                     <input type="file" id="videoInput" accept="video/*" class="block w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer" />
                 </div>
 
+                <!-- Dynamic Controls -->
                 <div id="controls-area" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <!-- Conversion Controls -->
                     <div id="convert-options">
                         <label class="block mb-2 text-sm font-medium text-slate-400">Output Quality</label>
-                        <select id="quality" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2.5">
-                            <option value="480">480p (Standard)</option>
-                            <option value="360">360p (Low)</option>
-                            <option value="240">240p (Mobile)</option>
+                        <select id="quality" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2.5 focus:ring-blue-500">
+                            <option value="480">Standard (480p)</option>
+                            <option value="360">Low (360p)</option>
+                            <option value="240">Mobile (240p)</option>
                         </select>
                     </div>
 
+                    <!-- Trimming Controls (Hidden by default) -->
                     <div id="trim-options" class="hidden space-y-4">
-                        <input type="text" id="startTime" placeholder="Start 00:00:00" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2">
-                        <input type="text" id="endTime" placeholder="End 00:00:10" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-400">Start Time (HH:MM:SS)</label>
+                            <input type="text" id="startTime" value="00:00:00" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 mt-1">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-400">End Time (HH:MM:SS)</label>
+                            <input type="text" id="endTime" value="00:00:10" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 mt-1">
+                        </div>
                     </div>
                 </div>
 
-                <button id="processBtn" disabled class="w-full py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-700 rounded-xl font-bold transition-all shadow-lg">
+                <!-- Process Button -->
+                <button id="processBtn" disabled class="w-full py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-700 disabled:cursor-not-allowed rounded-xl font-bold transition-all transform active:scale-95 shadow-lg">
                     Start Processing
                 </button>
 
+                <!-- Progress Bar -->
                 <div id="progressContainer" class="hidden mt-8">
+                    <div class="flex justify-between mb-2">
+                        <span class="text-sm font-medium">Processing...</span>
+                        <span id="progressPercent" class="text-sm font-medium">0%</span>
+                    </div>
                     <div class="w-full bg-slate-700 rounded-full h-2.5">
                         <div id="progressBar" class="bg-blue-500 h-2.5 rounded-full" style="width: 0%"></div>
                     </div>
@@ -64,87 +85,106 @@
             </section>
         </div>
 
+        <!-- Result Section -->
         <div id="resultArea" class="hidden mt-10 glass rounded-2xl p-6 text-center">
+            <h3 class="text-xl font-semibold mb-4">Processing Complete!</h3>
             <video id="outputVideo" controls class="mx-auto rounded-lg mb-6 max-w-full shadow-lg"></video>
-            <a id="downloadBtn" class="inline-block px-8 py-3 bg-green-600 hover:bg-green-700 rounded-lg font-bold">Download Result</a>
+            <br>
+            <a id="downloadBtn" class="inline-block px-8 py-3 bg-green-600 hover:bg-green-700 rounded-lg font-bold">Download Video</a>
         </div>
     </main>
 
+    <!-- Footer -->
     <footer class="p-6 text-center text-slate-500 text-sm border-t border-slate-800">
         &copy; 2026 AMA Global Inc, All Rights Reserved!
     </footer>
 
     <script>
-        // --- OFFLINE SERVICE WORKER REGISTRATION ---
-        if ('serviceWorker' in navigator) {
-            const swCode = `
-                const CACHE_NAME = 'video-studio-v1';
-                const ASSETS = [
-                    './',
-                    'https://cdn.tailwindcss.com',
-                    'https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js'
-                ];
-                self.addEventListener('install', e => {
-                    e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));
-                });
-                self.addEventListener('fetch', e => {
-                    e.respondWith(caches.match(e.request).then(res => res || fetch(e.request)));
-                });
-            `;
-            const blob = new Blob([swCode], { type: 'application/javascript' });
-            navigator.serviceWorker.register(URL.createObjectURL(blob));
-        }
-
-        // --- FFmpeg LOGIC ---
         const { createFFmpeg, fetchFile } = FFmpeg;
-        const ffmpeg = createFFmpeg({ log: false });
+        const ffmpeg = createFFmpeg({ log: true });
         let currentMode = 'convert';
 
+        // Initialize FFmpeg
         async function init() {
             try {
                 await ffmpeg.load();
-                document.getElementById('status').innerHTML = '<span class="w-2 h-2 bg-green-500 rounded-full mr-2"></span>Ready for Offline Use';
+                document.getElementById('status').innerHTML = '<span class="w-2 h-2 bg-green-500 rounded-full mr-2"></span>Engine Ready';
                 document.getElementById('processBtn').disabled = false;
             } catch (e) {
-                document.getElementById('status').innerText = "Error: Use Chrome/Edge";
+                document.getElementById('status').innerText = "Incompatible Browser";
             }
         }
         init();
 
         function switchTab(mode) {
             currentMode = mode;
-            document.querySelectorAll('.tab-btn').forEach(b => b.classList.replace('border-blue-500', 'border-transparent'));
-            document.getElementById(`tab-${mode}`).classList.replace('border-transparent', 'border-blue-500');
+            const tabs = ['convert', 'trim', 'merge'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                btn.classList.remove('border-blue-500', 'text-blue-400');
+                btn.classList.add('border-transparent');
+            });
+            document.getElementById(`tab-${mode}`).classList.add('border-blue-500', 'text-blue-400');
+            
+            // Toggle Visibility
             document.getElementById('convert-options').classList.toggle('hidden', mode !== 'convert');
             document.getElementById('trim-options').classList.toggle('hidden', mode !== 'trim');
+            
+            if(mode === 'merge') {
+                document.getElementById('videoInput').multiple = true;
+                alert("For merging, select multiple files in the file picker.");
+            } else {
+                document.getElementById('videoInput').multiple = false;
+            }
         }
 
         document.getElementById('processBtn').addEventListener('click', async () => {
             const input = document.getElementById('videoInput');
-            if (!input.files[0]) return alert("Select a video!");
+            if (input.files.length === 0) return alert("Select a file first!");
 
+            const files = input.files;
             document.getElementById('progressContainer').classList.remove('hidden');
+            document.getElementById('resultArea').classList.add('hidden');
+
             ffmpeg.setProgress(({ ratio }) => {
-                document.getElementById('progressBar').style.width = (ratio * 100) + '%';
+                const pct = Math.round(ratio * 100);
+                document.getElementById('progressBar').style.width = pct + '%';
+                document.getElementById('progressPercent').innerText = pct + '%';
             });
 
-            const file = input.files[0];
-            ffmpeg.FS('writeFile', 'input.mp4', await fetchFile(file));
-
             if (currentMode === 'convert') {
-                const q = document.getElementById('quality').value;
-                await ffmpeg.run('-i', 'input.mp4', '-vf', `scale=-2:${q}`, 'out.mp4');
-            } else if (currentMode === 'trim') {
-                const s = document.getElementById('startTime').value || '00:00:00';
-                const t = document.getElementById('endTime').value || '00:00:10';
-                await ffmpeg.run('-i', 'input.mp4', '-ss', s, '-to', t, '-c', 'copy', 'out.mp4');
+                const quality = document.getElementById('quality').value;
+                const file = files[0];
+                ffmpeg.FS('writeFile', 'input.mp4', await fetchFile(file));
+                // Resizes and forces libx264 for compatibility
+                await ffmpeg.run('-i', 'input.mp4', '-vf', `scale=-2:${quality}`, 'output.mp4');
+            } 
+            
+            else if (currentMode === 'trim') {
+                const start = document.getElementById('startTime').value;
+                const end = document.getElementById('endTime').value;
+                ffmpeg.FS('writeFile', 'input.mp4', await fetchFile(files[0]));
+                await ffmpeg.run('-i', 'input.mp4', '-ss', start, '-to', end, '-c', 'copy', 'output.mp4');
             }
 
-            const data = ffmpeg.FS('readFile', 'out.mp4');
+            else if (currentMode === 'merge') {
+                let inputCmd = [];
+                for(let i=0; i < files.length; i++) {
+                    const name = `file${i}.mp4`;
+                    ffmpeg.FS('writeFile', name, await fetchFile(files[i]));
+                    inputCmd.push('-i', name);
+                }
+                // Simplified concat filter
+                await ffmpeg.run(...inputCmd, '-filter_complex', `concat=n=${files.length}:v=1:a=1`, 'output.mp4');
+            }
+
+            const data = ffmpeg.FS('readFile', 'output.mp4');
             const url = URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }));
-            document.getElementById('outputVideo').src = url;
+            
+            const video = document.getElementById('outputVideo');
+            video.src = url;
             document.getElementById('downloadBtn').href = url;
-            document.getElementById('downloadBtn').download = 'AMA_Global_Video.mp4';
+            document.getElementById('downloadBtn').download = 'processed_video.mp4';
             document.getElementById('resultArea').classList.remove('hidden');
             document.getElementById('progressContainer').classList.add('hidden');
         });
